@@ -1,2 +1,63 @@
-# CommercialBlock-Chrome
-Unofficial, experimental AI-generated Chrome port of CommercialBlock for automatic YouTube TV DVR commercial skipping.
+# CommercialBlock for Chrome
+
+> [!WARNING]
+> **Experimental AI-generated port · 0.1.0-alpha**  
+> ChatGPT adapted this unofficial Chrome version from [CommercialBlock for Firefox](https://github.com/Callofdutygamer1950/CommercialBlock) by **Callofdutygamer1950**. It can miss ads or skip part of a show. Live YouTube TV playback and the production community service have not been tested. This port has had no independent security audit. Review the code before installing.
+
+CommercialBlock looks for timed commercial breaks in the YouTube TV desktop player. When a DVR recording reaches a listed break, the extension asks the player to seek just past its end. By default, the extension uses the player’s timestamps and the breaks you save locally. You can add missing breaks yourself.
+
+## Install in desktop Chrome
+
+1. Download the ZIP from the branch you want to test using **Code → Download ZIP**. Extract it to a folder you can keep.
+2. Enter `chrome://extensions` in Chrome’s address bar. Enable **Developer mode**.
+3. Click **Load unpacked**. Select the extracted **`extension`** folder that directly contains `manifest.json`.
+4. Reload any open [YouTube TV](https://tv.youtube.com/) tabs. Open a completed DVR recording and click CommercialBlock in the Extensions menu. Leave community access off for a local test.
+
+Use an up-to-date Chrome desktop build. The manifest sets Chrome 111 as the minimum. No build, developer account or Web Store listing is required. Keep the extracted folder in place. To update, replace its files, click **Reload** on the extension card and refresh the TV tab. Unpacked copies do not update automatically.
+
+## During playback
+
+| Control | What it does |
+| --- | --- |
+| Yellow timeline marks | Show timed breaks from the player. Green indicates a saved or community range. |
+| **Undo** | Returns to the skipped break and ignores that range for this recording session. Leave skip notices on to see this button. |
+| **Still ads?** | Starts a mark from YouTube TV’s estimate. Press `;` when the program resumes and review both endpoints. |
+| **Mark commercial** or `;` twice | Marks the start and end. Preview and adjust the times, then choose **Save locally**. Press Escape to cancel. |
+| **Saved on this device** | Export saved marks to JSON or delete individual entries. Saved marks apply automatically even with community access off. |
+| **Use community breaks and enable sharing** | Requests access to the original project’s Supabase server. This enables lookups. Sharing and voting take separate clicks. See [Privacy and permissions](PRIVACY.md) first. |
+| **On-demand ad clips** | Optional experiment for separate ad videos. It attempts to seek to the end, then tries muted fast playback if the clip keeps restarting. Off by default. |
+
+The top switch pauses the extension. The separate **Skip ad** setting clicks an available player button. This can work independently of the experimental on-demand option.
+
+## Limits and troubleshooting
+
+- Only desktop `https://tv.youtube.com/` is supported. Live broadcasts flagged by the player, Incognito windows, regular YouTube and TV or mobile apps are outside the scope of this port.
+- Open the popup to see the detected break times. Some recordings have no usable list, partial markers or a different timeline. If the player’s metadata is missing, saved and optional community marks may still work on a finite video.
+- The extension waits for a seekable range and stops retrying a refused jump after two attempts. Changes to the player can break detection. On-demand skipping is especially uncertain.
+- If nothing happens, check that the extension is enabled, reload the TV tab, select a recording and check its timestamps in the popup. For [bug reports](https://github.com/1RyanK/CommercialBlock-Chrome/issues), include your Chrome version, DVR or on-demand status and steps to reproduce. Redact IDs, titles, account details and URLs.
+
+## Tests
+
+From the repository root, use Node.js 22 or newer for the dependency-free tests.
+
+```sh
+node --test tests/*.test.js
+```
+
+The browser test uses a clean Playwright Chromium profile. It loads the actual unpacked extension and serves a simulated recording in place of the TV site. It does not require credentials. Playwright is only a test dependency.
+
+```sh
+npm install --no-save --no-package-lock --ignore-scripts playwright@1.66.1
+npx playwright install chromium
+node tests/chromium.js
+```
+
+For a real playback check, find a completed recording with a listed break, play from five seconds before the yellow mark, and try **Undo**. Check that another recording has its own marks. A simulated player cannot verify current production metadata, ad behavior or account-specific playback restrictions.
+
+## Credit and license
+
+Based on [CommercialBlock 1.0.1, commit 2deffbb](https://github.com/Callofdutygamer1950/CommercialBlock/tree/2deffbb38fea60dbd6f6cf484ba84167ed38caa0) by Callofdutygamer1950. Credit for the original player integration, break logic, UI, icons, community protocol and test fixtures belongs to the upstream project.
+
+The Chrome port was modified on 2026-12-24. Changes include the MV3 manifest and worker, Chrome messaging, optional community permissions, local saving, playback guards, popup controls and tests. The original icons and segment tests are preserved. The sources run directly from `extension/`. The upstream database schema is available [in the original repository](https://github.com/Callofdutygamer1950/CommercialBlock/blob/2deffbb38fea60dbd6f6cf484ba84167ed38caa0/supabase/setup.sql).
+
+Distributed under the [GNU General Public License v3.0](LICENSE), without warranty. This independent port has no affiliation with Google, YouTube or the original developer.

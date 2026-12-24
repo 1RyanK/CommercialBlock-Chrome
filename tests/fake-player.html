@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- Based on the CommercialBlock test player, adapted for Chrome isolated worlds, 2026-12-24. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Simulated DVR</title>
+  <style>
+    body { margin: 0; background: #000; font-family: sans-serif; }
+    #movie_player { position: relative; width: 960px; height: 540px; background: #223; margin: 20px; }
+    .html5-video-container video { width: 100%; height: 100%; }
+    .ytu-ss-timeline { position: absolute; left: 20px; right: 20px; bottom: 44px; height: 5px; background: #777; }
+    .skip-ad-button { position: absolute; right: 20px; bottom: 90px; }
+  </style>
+</head>
+<body>
+  <div id="movie_player">
+    <div class="html5-video-container"><video></video></div>
+    <div class="ytu-ss-timeline"></div>
+    <button class="skip-ad-button" hidden>Skip ad</button>
+  </div>
+  <script>
+    const player = document.getElementById("movie_player");
+    const video = player.querySelector("video");
+    const fake = window.fake = {
+      id: "dvrTest1234", t: 0, playing: false, seeks: [], blocked: false, live: false,
+      seekableEnd: 1865, allowSeeking: true, adClicks: 0
+    };
+    Object.defineProperty(video, "paused", { get: () => !fake.playing });
+    player.getPlayerResponse = () => ({
+      videoDetails: {
+        videoId: fake.id, title: "Sample recording", lengthSeconds: "1865",
+        channelId: "sample-channel", isLiveContent: true, isLive: fake.live
+      },
+      adPlacements: [
+        { adPlacementRenderer: { config: { adPlacementConfig: {
+          kind: "AD_PLACEMENT_KIND_MILLISECONDS",
+          adTimeOffset: { offsetStartMilliseconds: "140773", offsetEndMilliseconds: "200799" }
+        } } } },
+        { adPlacementRenderer: { config: { adPlacementConfig: {
+          kind: "AD_PLACEMENT_KIND_START",
+          adTimeOffset: { offsetStartMilliseconds: "0", offsetEndMilliseconds: "-1" }
+        } } } }
+      ]
+    });
+    player.getCurrentTime = () => fake.t;
+    player.getDuration = () => 1865;
+    player.seekTo = target => {
+      fake.seeks.push(target);
+      if (!fake.blocked) fake.t = target;
+    };
+    player.getProgressState = () => ({ allowSeeking: fake.allowSeeking, seekableEnd: fake.seekableEnd });
+    document.querySelector("button.skip-ad-button").addEventListener("click", event => {
+      fake.adClicks++;
+      event.target.hidden = true;
+    });
+  </script>
+</body>
+</html>

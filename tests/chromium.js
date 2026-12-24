@@ -1,0 +1,120 @@
+// A clean, temporary Chromium profile with the actual extension, no YouTube TV account.
+"use strict";
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+async function run() {
+  const extension = path.resolve(__dirname, "../extension");
+  const context = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    headless: true,
+    args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension]
+  });
+  try {
+    context.setDefaultTimeout(10000);
+    const errors = [];
+    const unexpected = [];
+    context.on("weberror", error => errors.push(error.error().message));
+    const url = "https://tv.youtube.com/watch/dvrTest1234";
+    await context.route(/^https?:/, route => {
+      if (route.request().url() === url) {
+        return route.fulfill({ path: path.join(__dirname, "fake-player.html"), contentType: "text/html" });
+      }
+      if (!route.request().url().endsWith("/favicon.ico")) unexpected.push(route.request().url());
+      return route.abort();
+    });
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const id = new URL(worker.url()).host;
+    assert.ok(id, "MV3 service worker registered");
+    const page = await context.newPage();
+    await page.goto(url);
+    const status = () => worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      return chrome.tabs.sendMessage(tab.id, { type: "status" });
+    });
+    const play = fields => page.evaluate(fields => Object.assign(window.fake, fields), fields);
+    const count = () => page.evaluate(() => fake.seeks.length);
+    await page.locator(".cb-marker.cb-youtube").waitFor();
+    const info = await status();
+    assert.equal(info.title, "Sample recording");
+    assert.equal(info.youtubeList.length, 1);
+    assert.equal(info.communityStatus, "off");
+    assert.equal(await page.evaluate(() => typeof globalThis.CBSegments), "undefined", "isolated scripts stay out of MAIN");
+    console.log("PASS manifest, isolated content script, page bridge, worker and messaging");
+
+    await play({ t: 142 });
+    await page.waitForTimeout(600);
+    assert.equal(await count(), 0, "paused");
+    await play({ playing: true, allowSeeking: false });
+    await page.waitForTimeout(600);
+    assert.equal(await count(), 0, "seeking disabled");
+    await play({ allowSeeking: true, seekableEnd: 160 });
+    await page.waitForTimeout(600);
+    assert.equal(await count(), 0, "too near live edge");
+    await play({ seekableEnd: 1865 });
+    await page.waitForFunction(() => fake.t > 200.79 && fake.t < 201);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.waitForFunction(() => fake.seeks.length >= 2);
+    await page.waitForTimeout(2400);
+    assert.equal(await count(), 2, "Undo is sticky");
+    assert.equal(await page.evaluate(() => fake.t), 141.5);
+    console.log("PASS pause, seek limits, automatic DVR seek and Undo");
+
+    await play({ t: 450, playing: false });
+    await page.waitForTimeout(600);
+    await page.keyboard.press(";");
+    await page.getByText("Commercial ends here", { exact: false }).waitFor();
+    await play({ t: 510 });
+    await page.waitForTimeout(600);
+    await page.keyboard.press(";");
+    assert.equal(await page.getByText("Share with community").count(), 0);
+    await page.getByRole("button", { name: "Save locally" }).click();
+    await page.locator(".cb-marker.cb-community").waitFor();
+    assert.equal((await status()).localBreaks, 1);
+    await play({ playing: true, t: 452 });
+    await page.waitForFunction(() => fake.t > 510 && fake.t < 511);
+    await page.evaluate(() => { document.querySelector(".skip-ad-button").hidden = false; });
+    await page.waitForFunction(() => fake.adClicks === 1);
+    console.log("PASS local marking, saved skip and player Skip ad control");
+
+    await page.evaluate(() => history.pushState(null, "", "/watch/dvrTest5678"));
+    await page.locator(".cb-marker").first().waitFor({ state: "detached" });
+    assert.equal((await status()).videoId, null);
+    await play({ id: "dvrTest5678", t: 142, blocked: true, seeks: [] });
+    await page.getByText("didn't allow skipping", { exact: false }).waitFor();
+    await page.waitForTimeout(800);
+    assert.equal(await count(), 2, "bounded retry");
+    assert.equal((await status()).localBreaks, 0);
+    console.log("PASS recording changes, stale player protection and bounded retries");
+
+    const popup = await context.newPage();
+    await popup.goto("chrome-extension://" + id + "/popup/popup.html");
+    await popup.locator("#saved-list .times").waitFor();
+    assert.ok(await popup.locator("#enabled").isChecked());
+    assert.ok(!await popup.locator("#useCommunity").isChecked());
+    assert.ok(await popup.locator("#upload").isHidden());
+    const [download] = await Promise.all([popup.waitForEvent("download"), popup.locator("#export").click()]);
+    const data = JSON.parse(require("node:fs").readFileSync(await download.path(), "utf8"));
+    assert.equal(data.breaks[0].start, 450);
+    assert.equal(data.breaks[0].end, 510);
+    await popup.locator("button.del").click();
+    await popup.locator("#saved-list .times").waitFor({ state: "detached" });
+    await popup.locator(".slider").click();
+    await page.locator(".cb-marker").first().waitFor({ state: "detached" });
+    await popup.close();
+    await page.bringToFront();
+    await page.reload();
+    await play({ t: 142, playing: true });
+    await page.waitForTimeout(1000);
+    assert.equal(await count(), 0);
+    assert.equal((await status()).videoId, null);
+    assert.deepEqual(unexpected, []);
+    assert.deepEqual(errors, []);
+    console.log("PASS popup, JSON export, delete, pause and setting persistence");
+  } finally {
+    await context.close();
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

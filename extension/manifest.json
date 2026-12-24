@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "CommercialBlock for Chrome (unofficial)",
+  "version": "0.1.0",
+  "version_name": "0.1.0-alpha",
+  "minimum_chrome_version": "111",
+  "description": "Experimental, AI-generated port of CommercialBlock. Skip marked breaks on YouTube TV DVR and save your own timestamps.",
+  "homepage_url": "https://github.com/1RyanK/CommercialBlock-Chrome",
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "incognito": "not_allowed",
+  "permissions": ["storage"],
+  "optional_host_permissions": ["https://sljobjxlflqlqjvuwrua.supabase.co/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "CommercialBlock · Chrome alpha",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://tv.youtube.com/*"],
+      "js": ["content/page-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://tv.youtube.com/*"],
+      "js": ["settings.js", "content/segments.js", "content/content.js"],
+      "css": ["content/content.css"],
+      "world": "ISOLATED",
+      "run_at": "document_idle"
+    }
+  ]
+}
