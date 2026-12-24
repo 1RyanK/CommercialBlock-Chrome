@@ -55,12 +55,22 @@ async function run() {
     assert.equal(await count(), 0, "too near live edge");
     await play({ seekableEnd: 1865 });
     await page.waitForFunction(() => fake.t > 200.79 && fake.t < 201);
+    const notice = page.locator(".cb-notice");
+    const closeNotice = notice.getByRole("button", { name: "Close skip notice" });
+    await closeNotice.click();
+    await notice.waitFor({ state: "hidden", timeout: 1000 });
+    await page.waitForTimeout(2400); // Allow the player to confirm the skip.
+    assert.equal(await count(), 1, "closing the notice never seeks back");
+    assert.ok(await page.evaluate(() => fake.playing && fake.t > 200.79 && fake.t < 201));
+
+    // Replaying the same break should still skip it and offer Undo.
+    await play({ t: 142, seeks: [] });
     await page.getByRole("button", { name: "Undo" }).click();
     await page.waitForFunction(() => fake.seeks.length >= 2);
     await page.waitForTimeout(2400);
     assert.equal(await count(), 2, "Undo is sticky");
     assert.equal(await page.evaluate(() => fake.t), 141.5);
-    console.log("PASS pause, seek limits, automatic DVR seek and Undo");
+    console.log("PASS pause, seek limits, dismissing a skip notice, repeat skip and Undo");
 
     await play({ t: 450, playing: false });
     await page.waitForTimeout(600);
@@ -73,11 +83,15 @@ async function run() {
     await page.getByRole("button", { name: "Save locally" }).click();
     await page.locator(".cb-marker.cb-community").waitFor();
     assert.equal((await status()).localBreaks, 1);
+    await page.mouse.move(0, 0);
     await play({ playing: true, t: 452 });
     await page.waitForFunction(() => fake.t > 510 && fake.t < 511);
+    await closeNotice.waitFor();
+    await notice.waitFor({ state: "hidden", timeout: 20000 });
+    assert.equal((await status()).localBreaks, 1, "auto-hide keeps the saved break");
     await page.evaluate(() => { document.querySelector(".skip-ad-button").hidden = false; });
     await page.waitForFunction(() => fake.adClicks === 1);
-    console.log("PASS local marking, saved skip and player Skip ad control");
+    console.log("PASS local marking, saved skip, automatic notice dismissal and player Skip ad control");
 
     await page.evaluate(next => history.pushState(null, "", next), secondUrl);
     await page.locator(".cb-marker").first().waitFor({ state: "detached" });

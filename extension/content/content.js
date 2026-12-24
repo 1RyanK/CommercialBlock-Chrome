@@ -451,7 +451,9 @@
     review = el("div", "cb-review");
     notice = el("div", "cb-notice");
     notice.addEventListener("mouseenter", () => clearTimeout(noticeTimer));
-    notice.addEventListener("mouseleave", () => scheduleNoticeHide(3000));
+    notice.addEventListener("mouseleave", () => {
+      if (notice.classList.contains("cb-visible")) scheduleNoticeHide(3000);
+    });
 
     // Keep YouTube TV from treating clicks on our UI as player clicks.
     for (const n of [bar, review, notice]) {
@@ -644,6 +646,15 @@
         down.addEventListener("click", e => cast(e, -1));
         parts.push(up, down);
       }
+      const close = el("button", "cb-btn cb-notice-close", "✕");
+      close.type = "button";
+      close.title = "Close skip notice";
+      close.setAttribute("aria-label", close.title);
+      close.addEventListener("click", (e) => {
+        e.stopPropagation();
+        hideNotice();
+      });
+      parts.push(close);
     }
     notice.replaceChildren(...parts);
     notice.classList.add("cb-visible");
@@ -657,6 +668,7 @@
   }
 
   function hideNotice() {
+    clearTimeout(noticeTimer);
     notice.classList.remove("cb-visible");
   }
 

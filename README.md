@@ -1,7 +1,8 @@
 # CommercialBlock for Chrome
 
 > [!WARNING]
-> **Experimental AI-generated port · 0.1.0-alpha**  
+> **Experimental AI-generated port · 0.1.1-alpha**
+>
 > ChatGPT adapted this unofficial Chrome version from [CommercialBlock for Firefox](https://github.com/Callofdutygamer1950/CommercialBlock) by **Callofdutygamer1950**. It can miss ads or skip part of a show. Live YouTube TV playback and the production community service have not been tested. This port has had no independent security audit. Review the code before installing.
 
 CommercialBlock looks for timed commercial breaks in the YouTube TV desktop player. When a DVR recording reaches a listed break, the extension asks the player to seek just past its end. By default, the extension uses the player’s timestamps and the breaks you save locally. You can add missing breaks yourself.
@@ -13,13 +14,16 @@ CommercialBlock looks for timed commercial breaks in the YouTube TV desktop play
 3. Click **Load unpacked**. Select the extracted **`extension`** folder that directly contains `manifest.json`.
 4. Reload any open [YouTube TV](https://tv.youtube.com/) tabs. Open a completed DVR recording and click CommercialBlock in the Extensions menu. Leave community access off for a local test.
 
-Use an up-to-date Chrome desktop build. The manifest sets Chrome 111 as the minimum. No build, developer account or Web Store listing is required. Keep the extracted folder in place. To update, replace its files, click **Reload** on the extension card and refresh the TV tab. Unpacked copies do not update automatically.
+Use an up-to-date Chrome desktop build. The manifest sets Chrome 111 as the minimum. No build, developer account or Web Store listing is required.
+
+**Updating an existing copy** · Unpacked copies do not update automatically. To keep your saved marks, copy the contents of the new `extension` folder into the one Chrome already loads. Replace matching files, click **Reload** on the CommercialBlock card at `chrome://extensions` and refresh the YouTube TV tab. Removing the extension clears its local storage.
 
 ## During playback
 
 | Control | What it does |
 | --- | --- |
 | Yellow timeline marks | Show timed breaks from the player. Green indicates a saved or community range. |
+| **✕ Close skip notice** | Dismisses the notice and keeps playing from the end of the break. The notice still disappears automatically if you leave it alone. |
 | **Undo** | Returns to the skipped break and ignores that range for this recording session. Leave skip notices on to see this button. |
 | **Still ads?** | Starts a mark from YouTube TV’s estimate. Press `;` when the program resumes and review both endpoints. |
 | **Mark commercial** or `;` twice | Marks the start and end. Preview and adjust the times, then choose **Save locally**. Press Escape to cancel. |

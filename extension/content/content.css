@@ -97,6 +97,20 @@
 }
 .cb-notice.cb-visible { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
 .cb-notice-text { padding: 0 4px; }
+.cb-notice:has(.cb-notice-close) { padding-right: 44px; }
+.cb-notice-close {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  font-size: 15px;
+  line-height: 1;
+}
 
 /* Progress-bar markers */
 .cb-markers {
