@@ -22,7 +22,7 @@
     const player = document.getElementById("movie_player");
     const video = player.querySelector("video");
     const fake = window.fake = {
-      id: "dvrTest1234", t: 0, playing: false, seeks: [], blocked: false, live: false,
+      id: location.pathname.split("/").pop(), t: 0, playing: false, seeks: [], blocked: false, live: false,
       seekableEnd: 1865, allowSeeking: true, adClicks: 0
     };
     Object.defineProperty(video, "paused", { get: () => !fake.playing });

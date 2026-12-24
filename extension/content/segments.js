@@ -39,8 +39,8 @@
   // whole commercial block.
   function buildSkipRanges(youtube, community, duration) {
     const all = [];
-    (youtube || []).forEach((s, i) => {
-      if (validSegment(s, duration)) all.push({ start: s.start, end: s.end, sources: ["youtube"], ids: ["yt-" + i] });
+    (youtube || []).forEach(s => {
+      if (validSegment(s, duration)) all.push({ start: s.start, end: s.end, sources: ["youtube"], ids: ["yt-" + s.start + "-" + s.end] });
     });
     (community || []).forEach((s) => {
       if (!validSegment(s, duration)) return;
@@ -62,14 +62,16 @@
       merged.forEach((m) => { m.end = Math.min(m.end, duration); });
     }
     merged.forEach((m) => { m.key = m.ids.join("+"); });
-    return merged.filter((m) => m.end - m.start >= 1);
+    // A chain of plausible overlapping marks must never skip an entire show.
+    return merged.filter(m => m.end - m.start >= 1 && m.end - m.start <= MAX_LEN);
   }
 
   // Which range (if any) should be skipped at this playback time?
   function findSkip(time, ranges, ignoredKeys) {
     if (!Number.isFinite(time)) return null;
     for (const r of ranges || []) {
-      if (ignoredKeys && ignoredKeys.has(r.key)) continue;
+      // A slow lookup may add marks to a range just after the viewer chose Undo.
+      if (ignoredKeys && (ignoredKeys.has(r.key) || r.ids.some(id => ignoredKeys.has(id)))) continue;
       if (time >= r.start && time < r.end - END_GUARD) return r;
     }
     return null;

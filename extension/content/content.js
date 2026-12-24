@@ -83,6 +83,7 @@
     if (changed && state.videoId) resetRecording();
     const wasLive = state.info?.isLive;
     const oldLength = state.info?.lengthSeconds;
+    if (d.isLive === true && !wasLive && !changed) resetRecording();
     state.videoId = d.videoId;
     state.info = {
       title: typeof d.title === "string" ? d.title.slice(0, 200) : "",
@@ -96,7 +97,7 @@
     };
     log("player breaks", state.info.placements.length, "fallback", state.info.fallback);
     if (changed || wasLive !== state.info.isLive || oldLength !== state.info.lengthSeconds) loadCommunity();
-    rebuild();
+    else rebuild();
   }
 
   function onTime(d) {
@@ -145,7 +146,7 @@
   function rebuild() {
     const dur = duration();
     const yt = settings.useYouTube && state.info ? state.info.placements : [];
-    const saved = localSegments[state.videoId];
+    const saved = state.videoId ? localSegments[state.videoId] : null;
     state.local = (Array.isArray(saved) ? saved : [])
       .filter(s => !s.duration || !dur || Math.abs(s.duration - dur) <= 5)
       .map(s => ({ id: "local-" + s.start + "-" + s.end, start: s.start, end: s.end, local: true }));
@@ -164,6 +165,11 @@
 
   // ---------- skipping ----------
 
+  function ignoreRange(range) {
+    state.pendingCheck = null;
+    for (const id of range.ids) state.ignored.add(id);
+  }
+
   function tick() {
     const now = Date.now();
 
@@ -179,7 +185,7 @@
         const n = (state.failures[pc.range.key] = (state.failures[pc.range.key] || 0) + 1);
         log("skip didn't take (attempt " + n + ")");
         if (n >= 2) {
-          state.ignored.add(pc.range.key);
+          ignoreRange(pc.range);
           showNotice({ failed: true });
         }
       } else if (state.time >= pc.target - 3) {
@@ -328,7 +334,10 @@
 
   function validateMark() {
     const m = state.mark;
-    if (m) m.error = S.checkMark(m.start, m.end, duration());
+    if (m) {
+      m.saveError = "";
+      m.error = S.checkMark(m.start, m.end, duration());
+    }
   }
 
   function nudge(which, delta) {
@@ -473,8 +482,12 @@
 
   function render() {
     if (!root) return;
+    if (!settings.enabled || !state.videoId || state.info.isLive) {
+      root.remove();
+      return;
+    }
     ensureAttached();
-    const rect = settings.enabled && state.videoId && !state.info.isLive ? playerRect() : null;
+    const rect = playerRect();
     if (!rect) {
       root.style.display = "none";
       return;
@@ -588,8 +601,7 @@
       parts.push(el("span", "cb-notice-text", "Skipped commercial (" + S.formatTime(opts.saved) + ") · " + src));
       const undo = el("button", "cb-btn cb-small", "Undo");
       undo.addEventListener("click", () => {
-        state.pendingCheck = null;
-        state.ignored.add(r.key);
+        ignoreRange(r);
         toPage({ type: "seek", time: Math.max(0, opts.from - 0.5) });
         hideNotice();
       });
@@ -620,8 +632,7 @@
           if (!event.isTrusted || !settings.useCommunity) return;
           up.disabled = down.disabled = true;
           if (value === -1) {
-            state.pendingCheck = null;
-            state.ignored.add(r.key);
+            ignoreRange(r);
             toPage({ type: "seek", time: Math.max(0, opts.from - 0.5) });
           }
           await vote(communityIds, value);
@@ -688,7 +699,7 @@
   // ---------- input ----------
 
   document.addEventListener("mousemove", (e) => {
-    const r = root && root.style.display !== "none" ? root.getBoundingClientRect() : null;
+    const r = root?.isConnected && root.style.display !== "none" ? root.getBoundingClientRect() : null;
     if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
       state.lastMouse = Date.now();
     }

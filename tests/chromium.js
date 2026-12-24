@@ -17,8 +17,9 @@ async function run() {
     const unexpected = [];
     context.on("weberror", error => errors.push(error.error().message));
     const url = "https://tv.youtube.com/watch/dvrTest1234";
+    const secondUrl = "https://tv.youtube.com/watch/dvrTest5678";
     await context.route(/^https?:/, route => {
-      if (route.request().url() === url) {
+      if ([url, secondUrl].includes(route.request().url())) {
         return route.fulfill({ path: path.join(__dirname, "fake-player.html"), contentType: "text/html" });
       }
       if (!route.request().url().endsWith("/favicon.ico")) unexpected.push(route.request().url());
@@ -78,7 +79,7 @@ async function run() {
     await page.waitForFunction(() => fake.adClicks === 1);
     console.log("PASS local marking, saved skip and player Skip ad control");
 
-    await page.evaluate(() => history.pushState(null, "", "/watch/dvrTest5678"));
+    await page.evaluate(next => history.pushState(null, "", next), secondUrl);
     await page.locator(".cb-marker").first().waitFor({ state: "detached" });
     assert.equal((await status()).videoId, null);
     await play({ id: "dvrTest5678", t: 142, blocked: true, seeks: [] });
@@ -87,6 +88,22 @@ async function run() {
     assert.equal(await count(), 2, "bounded retry");
     assert.equal((await status()).localBreaks, 0);
     console.log("PASS recording changes, stale player protection and bounded retries");
+
+    await play({ live: true, blocked: false, seeks: [], t: 142 });
+    await page.locator(".cb-root").waitFor({ state: "detached" });
+    assert.ok((await status()).isLive);
+    await page.waitForTimeout(650);
+    assert.equal(await count(), 0, "live playback left alone");
+    await play({ live: false });
+    await page.getByRole("button", { name: "Still ads?" }).click();
+    await play({ playing: false, t: 322.3 });
+    await page.waitForTimeout(600);
+    await page.keyboard.press(";");
+    await page.getByRole("button", { name: "Make it exactly 3:00" }).click();
+    assert.equal(await page.locator(".cb-len").textContent(), "Length: 3:00");
+    await page.keyboard.press("Escape");
+    await page.locator(".cb-review").waitFor({ state: "hidden" });
+    console.log("PASS live safety, partial breaks, time correction and cancel");
 
     const popup = await context.newPage();
     await popup.goto("chrome-extension://" + id + "/popup/popup.html");
@@ -105,6 +122,7 @@ async function run() {
     await popup.close();
     await page.bringToFront();
     await page.reload();
+    assert.equal(page.url(), secondUrl);
     await play({ t: 142, playing: true });
     await page.waitForTimeout(1000);
     assert.equal(await count(), 0);

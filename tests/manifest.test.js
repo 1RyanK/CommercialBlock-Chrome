@@ -19,6 +19,7 @@ test("MV3 is scoped to YouTube TV, local storage and one optional origin", () =>
   vm.runInNewContext(read("config.js"), config);
   assert.match(config.CB_CONFIG.SUPABASE_URL, /^https:\/\/[a-z]+\.supabase\.co$/);
   assert.deepEqual(m.optional_host_permissions, [config.CB_CONFIG.SUPABASE_URL + "/*"]);
+  assert.equal(m.content_security_policy.extension_pages, "script-src 'self'; object-src 'none'; connect-src " + config.CB_CONFIG.SUPABASE_URL);
   assert.deepEqual(m.content_scripts.map(s => [s.world, s.run_at]), [
     ["MAIN", "document_start"], ["ISOLATED", "document_idle"]
   ]);
