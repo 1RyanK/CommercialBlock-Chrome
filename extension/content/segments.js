@@ -7,6 +7,8 @@
   const MIN_LEN = 4; // seconds
   const MAX_LEN = 900; // seconds (15 minutes)
   const END_GUARD = 0.75; // don't skip if less than this remains in a break
+  const JOIN_GAP = 1.5;
+  const MAX_EARLY_START = 90; // seconds before the first fully timed placement
 
   function overlap(a, b) {
     return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
@@ -34,10 +36,36 @@
     return kept.sort((a, b) => a.start - b.start);
   }
 
-  // Combine YouTube TV breaks and community breaks into skip ranges.
-  // Touching or overlapping ranges (gap < 1.5s) merge so one skip clears a
-  // whole commercial block.
-  function buildSkipRanges(youtube, community, duration) {
+  // Work backwards from a timed DVR break. Two earlier markers plus its
+  // listed start must form an uninterrupted run of 15s or 30s intervals.
+  function clusterStarts(ranges, startOnly, duration) {
+    if (!Number.isFinite(duration) || duration <= 0 || startOnly.length < 2) return;
+    const starts = [...new Set(startOnly.filter(t => Number.isFinite(t) && t > 0 && t < duration))]
+      .sort((a, b) => b - a);
+    for (const [i, range] of ranges.entries()) {
+      if (range.sources.length !== 1 || range.sources[0] !== "youtube" || range.end > duration) continue;
+      const previousEnd = i ? ranges[i - 1].end : -Infinity;
+      let first = range.start;
+      let count = 0;
+      for (const t of starts) {
+        if (t >= range.start) continue;
+        if (t <= previousEnd + JOIN_GAP || range.start - t > MAX_EARLY_START) break;
+        const gap = first - t;
+        if (Math.abs(gap - 15) > 1 && Math.abs(gap - 30) > 1) break;
+        first = t;
+        count++;
+      }
+      if (count >= 2 && range.end - first <= MAX_LEN) {
+        // Keep the original IDs and end so Undo survives changes to the cues.
+        range.listedStart = range.start;
+        range.start = first;
+      }
+    }
+  }
+
+  // Only merge known ranges before clustering. An inferred start must never
+  // join two previously separate breaks or change a saved mark.
+  function buildSkipRanges(youtube, community, duration, startOnly = []) {
     const all = [];
     (youtube || []).forEach(s => {
       if (validSegment(s, duration)) all.push({ start: s.start, end: s.end, sources: ["youtube"], ids: ["yt-" + s.start + "-" + s.end] });
@@ -50,7 +78,7 @@
     const merged = [];
     for (const s of all) {
       const last = merged[merged.length - 1];
-      if (last && s.start <= last.end + 1.5) {
+      if (last && s.start <= last.end + JOIN_GAP) {
         last.end = Math.max(last.end, s.end);
         s.sources.forEach((x) => { if (!last.sources.includes(x)) last.sources.push(x); });
         last.ids.push(...s.ids);
@@ -58,6 +86,7 @@
         merged.push({ start: s.start, end: s.end, sources: s.sources.slice(), ids: s.ids.slice() });
       }
     }
+    clusterStarts(merged, startOnly, duration);
     if (duration) {
       merged.forEach((m) => { m.end = Math.min(m.end, duration); });
     }

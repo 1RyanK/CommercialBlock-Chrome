@@ -13,8 +13,12 @@ function preferences() {
 }
 
 function showMode(message) {
-  const { enabled, useCommunity } = preferences();
+  const { enabled, useCommunity, useYouTube } = preferences();
   document.body.classList.toggle("off", !enabled);
+  $("clusterStarts").disabled = !useYouTube;
+  $("cluster-info").textContent = useYouTube
+    ? "Skip earlier when ad starts are 15 or 30 seconds apart. This can skip part of a show."
+    : "Turn on DVR breaks above to use clustering.";
   $("server").textContent = message || (!enabled ? "Paused" : useCommunity ? "Community access enabled" : "Local only");
   $("upload").hidden = !enabled || !useCommunity;
 }
@@ -217,6 +221,18 @@ async function loadCurrent() {
   $("local-count").textContent = String(st.localBreaks);
   $("cm-count").textContent = String(st.communityBreaks);
   $("yt-list").textContent = yt.map(p => fmt(p.start) + "–" + fmt(p.end)).join(", ");
+  const clusters = st.clusters || [];
+  const list = $("cluster-list");
+  list.classList.toggle("matched", clusters.length > 0);
+  list.textContent = "";
+  if ($("clusterStarts").checked && $("useYouTube").checked && !st.fallback) {
+    if (clusters.length) {
+      list.textContent = "Earlier starts · " + clusters.map(c =>
+        fmt(c.start) + "–" + fmt(c.end) + " (listed at " + fmt(c.listedStart) + ")").join(", ");
+    } else {
+      list.textContent = st.startOnlyCount ? "No matching clusters." : "No extra ad starts reported.";
+    }
+  }
   const notes = [];
   if (st.communityStatus === "error") notes.push("Community lookup failed. Local breaks still work.");
   if (st.communityStatus === "loading") notes.push("Loading community breaks…");

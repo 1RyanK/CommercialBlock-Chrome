@@ -131,6 +131,60 @@ async function run() {
     assert.equal(data.breaks[0].end, 510);
     await popup.locator("button.del").click();
     await popup.locator("#saved-list .times").waitFor({ state: "detached" });
+
+    // Exercise the actual setting and the page bridge with two incomplete cues.
+    const toggle = popup.locator("#clusterStarts");
+    assert.equal(await toggle.isChecked(), false);
+    await page.bringToFront();
+    await page.reload();
+    await page.locator(".cb-marker.cb-youtube").waitFor();
+    const timed = { offsetStartMilliseconds: "1260000", offsetEndMilliseconds: "1290000" };
+    const earlier = [
+      { offsetStartMilliseconds: 1230000, offsetEndMilliseconds: "-1" },
+      timed,
+      { offsetStartMilliseconds: "1200000" }
+    ];
+    const cluster = page.locator(".cb-marker.cb-cluster");
+    await play({ playing: true, t: 1201, extraOffsets: earlier });
+    await page.waitForTimeout(800);
+    assert.equal((await status()).startOnlyCount, 2);
+    assert.equal(await count(), 0, "default skips only timed ads");
+    assert.equal(await cluster.count(), 0);
+    await play({ playing: false });
+    await page.waitForTimeout(500);
+    await toggle.check();
+    await cluster.waitFor();
+    await popup.reload();
+    await popup.locator("#clusterStarts:checked").waitFor();
+    await page.bringToFront();
+    await popup.locator("#cluster-list").filter({ hasText: "20:00–21:30 (listed at 21:00)" }).waitFor();
+    assert.deepEqual((await status()).clusters, [{ start: 1200, listedStart: 1260, end: 1290 }]);
+    await popup.locator("#useYouTube").uncheck();
+    await cluster.waitFor({ state: "detached" });
+    await popup.locator("#clusterStarts:disabled").waitFor();
+    await popup.locator("#useYouTube").check();
+    await cluster.waitFor();
+    // The timed portion stays identical when open starts disappear or arrive late.
+    await play({ extraOffsets: [timed] });
+    await cluster.waitFor({ state: "detached" });
+    await play({ extraOffsets: earlier });
+    await cluster.waitFor();
+    assert.equal(await count(), 0, "paused playback is left alone");
+    await play({ playing: true, seekableEnd: 1270 });
+    await page.waitForTimeout(650);
+    assert.equal(await count(), 0, "cluster end must be seekable");
+    await play({ seekableEnd: 1865 });
+    await page.waitForFunction(() => fake.t > 1290 && fake.t < 1291);
+    await notice.getByText("Clustered ads", { exact: false }).waitFor();
+    await notice.getByRole("button", { name: "Undo" }).click();
+    await page.waitForFunction(() => fake.t === 1200.5);
+    await toggle.uncheck();
+    await cluster.waitFor({ state: "detached" });
+    await play({ t: 1261 });
+    await page.waitForTimeout(2000);
+    assert.equal(await count(), 2, "Undo covers the timed portion with clustering off");
+    console.log("PASS optional clustering, timing updates, markers, seek limits and Undo");
+
     await popup.locator(".slider").click();
     await page.locator(".cb-marker").first().waitFor({ state: "detached" });
     await popup.close();

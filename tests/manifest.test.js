@@ -37,6 +37,7 @@ test("manifest paths, popup scripts, shared defaults and PNG dimensions agree", 
   const defaults = {};
   vm.runInNewContext(read("settings.js"), defaults);
   assert.equal(defaults.CB_DEFAULTS.useCommunity, false);
+  assert.equal(defaults.CB_DEFAULTS.clusterStarts, false);
   for (const key of Object.keys(defaults.CB_DEFAULTS)) assert.ok(html.includes('id="' + key + '"'), key);
   for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) files.push(path.join("popup", url));
   for (const file of new Set(files)) {

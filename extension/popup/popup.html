@@ -26,6 +26,7 @@
         <span><i class="dot cm"></i><b id="cm-count">0</b> community</span>
       </div>
       <div class="small" id="yt-list"></div>
+      <div class="small" id="cluster-list"></div>
       <div class="muted small" id="now-note"></div>
       <div class="muted small">Press <kbd>;</kbd> at the start and end of a missing break to review it.</div>
     </div>
@@ -34,6 +35,8 @@
   <section class="card">
     <h2>Skip automatically</h2>
     <label class="opt"><input type="checkbox" id="useYouTube"> DVR breaks listed by YouTube TV</label>
+    <label class="opt"><input type="checkbox" id="clusterStarts" aria-describedby="cluster-info"> Cluster ad starts (experimental)</label>
+    <div id="cluster-info" class="muted small"></div>
     <label class="opt"><input type="checkbox" id="autoClickSkipAd"> Press the player’s “Skip ad” button</label>
     <label class="opt"><input type="checkbox" id="skipOnDemandAds"> On-demand ad clips (experimental)</label>
     <label class="opt"><input type="checkbox" id="useCommunity" aria-describedby="community-info"> Use community breaks and enable sharing</label>
@@ -63,7 +66,7 @@
     <div><b id="st-subs">0</b><span>shared</span></div>
   </section>
 
-  <footer class="muted small">Unofficial AI-generated port · 0.1.1-alpha</footer>
+  <footer class="muted small">Unofficial AI-generated port · 0.1.2-alpha</footer>
   <script src="../settings.js"></script>
   <script src="../content/segments.js"></script>
   <script src="popup.js"></script>

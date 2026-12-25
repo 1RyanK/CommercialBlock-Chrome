@@ -93,6 +93,7 @@
       placements: Array.isArray(d.placements) ? d.placements.slice(0, 500)
         .filter(p => p && !S.checkMark(p.start, p.end, null))
         .map(p => ({ start: p.start, end: p.end })) : [],
+      startOnly: Array.isArray(d.startOnly) ? d.startOnly.slice(0, 500).filter(t => Number.isFinite(t) && t > 0) : [],
       fallback: d.fallback === true
     };
     log("player breaks", state.info.placements.length, "fallback", state.info.fallback);
@@ -151,7 +152,9 @@
       .filter(s => !s.duration || !dur || Math.abs(s.duration - dur) <= 5)
       .map(s => ({ id: "local-" + s.start + "-" + s.end, start: s.start, end: s.end, local: true }));
     state.communityPicked = settings.useCommunity ? S.pickCommunity(state.community, dur) : [];
-    state.ranges = S.buildSkipRanges(yt, [...state.communityPicked, ...state.local], dur);
+    const starts = settings.clusterStarts === true && settings.useYouTube && state.info && !state.info.isLive
+      ? state.info.startOnly : [];
+    state.ranges = S.buildSkipRanges(yt, [...state.communityPicked, ...state.local], dur, starts);
     render();
   }
 
@@ -599,7 +602,8 @@
       parts.push(el("span", "cb-notice-text", opts.message));
     } else {
       const r = opts.range;
-      const src = r.sources.map(source => ({ youtube: "YouTube TV", community: "community", local: "saved" })[source]).join(" + ");
+      const src = r.listedStart != null && opts.from < r.listedStart ? "Clustered ads" :
+        r.sources.map(source => ({ youtube: "YouTube TV", community: "community", local: "saved" })[source]).join(" + ");
       parts.push(el("span", "cb-notice-text", "Skipped commercial (" + S.formatTime(opts.saved) + ") · " + src));
       const undo = el("button", "cb-btn cb-small", "Undo");
       undo.addEventListener("click", () => {
@@ -698,6 +702,7 @@
       // Green: community breaks (full height). Yellow: YouTube TV's own breaks,
       // drawn as a thinner stripe on top so both stay visible when they overlap.
       for (const r of state.ranges) {
+        if (r.listedStart != null) add(r.start, r.listedStart, "cb-cluster");
         if (r.sources.includes("community") || r.sources.includes("local")) add(r.start, r.end, "cb-community");
       }
       if (settings.useYouTube && state.info) {
@@ -742,6 +747,9 @@
         videoId: state.videoId,
         title: state.info?.title || "",
         youtubeList: state.info?.placements || [],
+        startOnlyCount: state.info?.startOnly.length || 0,
+        clusters: state.ranges.filter(r => r.listedStart != null)
+          .map(({ start, listedStart, end }) => ({ start, listedStart, end })),
         communityBreaks: state.communityPicked.length,
         localBreaks: state.local.length,
         communityStatus: state.communityStatus,

@@ -1,7 +1,7 @@
 # CommercialBlock for Chrome
 
 > [!WARNING]
-> **Experimental AI-generated port · 0.1.1-alpha**
+> **Experimental AI-generated port · 0.1.2-alpha**
 >
 > ChatGPT adapted this unofficial Chrome version from [CommercialBlock for Firefox](https://github.com/Callofdutygamer1950/CommercialBlock) by **Callofdutygamer1950**. It can miss ads or skip part of a show. Live YouTube TV playback and the production community service have not been tested. This port has had no independent security audit. Review the code before installing.
 
@@ -22,7 +22,8 @@ Use an up-to-date Chrome desktop build. The manifest sets Chrome 111 as the mini
 
 | Control | What it does |
 | --- | --- |
-| Yellow timeline marks | Show timed breaks from the player. Green indicates a saved or community range. |
+| Timeline marks | Yellow marks show YouTube TV’s timed breaks. Purple shows the extra time inferred by clustering. Green shows saved or community breaks. |
+| **Cluster ad starts (experimental)** | Looks for an earlier start when YouTube TV lists only the last part of a break. Off by default. Requires **DVR breaks listed by YouTube TV**. |
 | **✕ Close skip notice** | Dismisses the notice and keeps playing from the end of the break. The notice still disappears automatically if you leave it alone. |
 | **Undo** | Returns to the skipped break and ignores that range for this recording session. Leave skip notices on to see this button. |
 | **Still ads?** | Starts a mark from YouTube TV’s estimate. Press `;` when the program resumes and review both endpoints. |
@@ -32,6 +33,16 @@ Use an up-to-date Chrome desktop build. The manifest sets Chrome 111 as the mini
 | **On-demand ad clips** | Optional experiment for separate ad videos. It attempts to seek to the end, then tries muted fast playback if the clip keeps restarting. Off by default. |
 
 The top switch pauses the extension. The separate **Skip ad** setting clicks an available player button. This can work independently of the experimental on-demand option.
+
+## Test an earlier start
+
+1. Open a completed DVR recording and enable **Cluster ad starts (experimental)**. Leave **Skip notices with Undo** on under **Display and diagnostics**.
+2. Check **Earlier starts** in the popup. For example, if the player lists 21:00–21:30 and gives two more starts at 20:00 and 20:30, the extension can skip from 20:00 to 21:30.
+3. Play from a few seconds before a purple mark. Check that the movie resumes at the right moment. If the skip cuts into the movie, click **Undo**. Turn clustering off to restore the usual behavior.
+
+Clustering needs at least two distinct starts without end times immediately before a fully timed player break. Each gap must be within one second of 15 or 30 seconds. It can move the start up to 90 seconds earlier and keeps the listed end. It leaves saved and community ranges alone.
+
+**No extra ad starts reported** means the player supplied no usable start-only timestamps. **No matching clusters** means the extra timestamps did not qualify. In either case the normal skip rules still apply. Clustering runs locally without reading video frames or requesting extra permissions.
 
 ## Limits and troubleshooting
 
@@ -62,6 +73,6 @@ For a real playback check, find a completed recording with a listed break, play 
 
 Based on [CommercialBlock 1.0.1, commit 2deffbb](https://github.com/Callofdutygamer1950/CommercialBlock/tree/2deffbb38fea60dbd6f6cf484ba84167ed38caa0) by Callofdutygamer1950. Credit for the original player integration, break logic, UI, icons, community protocol and test fixtures belongs to the upstream project.
 
-The Chrome port was modified on 2026-12-24. Changes include the MV3 manifest and worker, Chrome messaging, optional community permissions, local saving, playback guards, popup controls and tests. The original icons and segment tests are preserved. The sources run directly from `extension/`. The upstream database schema is available [in the original repository](https://github.com/Callofdutygamer1950/CommercialBlock/blob/2deffbb38fea60dbd6f6cf484ba84167ed38caa0/supabase/setup.sql).
+The Chrome port was modified on 2026-12-24 and 2026-12-25. Changes include the MV3 manifest and worker, Chrome messaging, optional community permissions, local saving, playback guards, optional ad clustering, popup controls and tests. The original icons and segment tests are preserved. The sources run directly from `extension/`. The upstream database schema is available [in the original repository](https://github.com/Callofdutygamer1950/CommercialBlock/blob/2deffbb38fea60dbd6f6cf484ba84167ed38caa0/supabase/setup.sql).
 
 Distributed under the [GNU General Public License v3.0](LICENSE), without warranty. This independent port has no affiliation with Google, YouTube or the original developer.

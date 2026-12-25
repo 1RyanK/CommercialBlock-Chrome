@@ -4,6 +4,7 @@
 globalThis.CB_DEFAULTS = Object.freeze({
   enabled: true,
   useYouTube: true,
+  clusterStarts: false,
   useCommunity: false,
   autoClickSkipAd: true,
   skipOnDemandAds: false,

@@ -71,21 +71,33 @@
     }
   }
 
+  function milliseconds(value) {
+    if (typeof value === "number") return value;
+    return typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
+  }
+
   function parsePlacements(resp) {
-    const out = [];
+    const placements = [];
+    const startOnly = [];
     const list = Array.isArray(resp?.adPlacements) ? resp.adPlacements.slice(0, 500) : [];
     for (const p of list) {
       const r = p && p.adPlacementRenderer;
       const c = r && r.config && r.config.adPlacementConfig;
       if (!c || c.kind !== "AD_PLACEMENT_KIND_MILLISECONDS" || !c.adTimeOffset) continue;
-      if (c.adTimeOffset.offsetStartMilliseconds == null) continue;
-      const s = Number(c.adTimeOffset.offsetStartMilliseconds);
-      const e = Number(c.adTimeOffset.offsetEndMilliseconds);
-      if (Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e - s >= 4000 && e - s <= 900000) {
-        out.push({ start: s / 1000, end: e / 1000 });
+      const s = milliseconds(c.adTimeOffset.offsetStartMilliseconds);
+      if (!Number.isFinite(s) || s < 0) continue;
+      const rawEnd = c.adTimeOffset.offsetEndMilliseconds;
+      // Keep open starts separate. Malformed or reversed ranges aren't evidence.
+      if (rawEnd == null || rawEnd === -1 || rawEnd === "-1") {
+        if (s > 0) startOnly.push(s / 1000);
+        continue;
+      }
+      const e = milliseconds(rawEnd);
+      if (Number.isFinite(e) && e - s >= 4000 && e - s <= 900000) {
+        placements.push({ start: s / 1000, end: e / 1000 });
       }
     }
-    return out;
+    return { placements, startOnly };
   }
 
   function currentTime(p, v) {
@@ -128,10 +140,10 @@
         });
       }
     } else {
-      const placements = parsePlacements(resp);
+      const { placements, startOnly } = parsePlacements(resp);
       const length = Number(details.lengthSeconds) || null;
       const isLive = details.isLive === true;
-      const key = [id, length, isLive, JSON.stringify(placements)].join("|");
+      const key = [id, length, isLive, JSON.stringify(placements), startOnly.join(",")].join("|");
       if (key !== lastVideoKey) {
         lastVideoKey = key;
         post({
@@ -141,7 +153,7 @@
           channelId: String(details.channelId || "").slice(0, 64),
           lengthSeconds: length,
           isLive,
-          placements
+          placements, startOnly
         });
       }
     }

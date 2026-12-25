@@ -73,10 +73,12 @@ body.off #now { border-left: 3px solid var(--muted); }
 .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .alpha { font-size: 10px; color: var(--accent); letter-spacing: .07em; vertical-align: middle; margin-left: 4px; }
-#community-info { margin: 1px 0 4px 26px; }
+#community-info, #cluster-info { margin: 1px 0 4px 26px; }
+.opt:has(input:disabled) { cursor: default; color: var(--muted); }
 #server { margin-left: 26px; font-weight: 600; }
 #now-title, #saved-list li { overflow-wrap: anywhere; }
-#yt-list { font-variant-numeric: tabular-nums; max-height: 56px; overflow-y: auto; }
+#yt-list, #cluster-list { font-variant-numeric: tabular-nums; max-height: 56px; overflow-y: auto; }
+#cluster-list.matched { border-left: 3px solid #bf91ff; padding-left: 7px; }
 .small:empty { display: none; }
 summary { font-size: 13px; padding-top: 3px; }
 .opt input { margin-left: 0; }
