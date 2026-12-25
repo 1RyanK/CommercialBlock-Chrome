@@ -38,20 +38,34 @@
 
   // Work backwards from a timed DVR break. Two earlier markers plus its
   // listed start must form an uninterrupted run of 15s or 30s intervals.
-  function clusterStarts(ranges, startOnly, duration) {
-    if (!Number.isFinite(duration) || duration <= 0 || startOnly.length < 2) return;
+  function clusterStarts(ranges, startOnly, duration, decisions) {
+    if (!Number.isFinite(duration) || duration <= 0 || (!decisions && startOnly.length < 2)) return;
     const starts = [...new Set(startOnly.filter(t => Number.isFinite(t) && t > 0 && t < duration))]
       .sort((a, b) => b - a);
     for (const [i, range] of ranges.entries()) {
-      if (range.sources.length !== 1 || range.sources[0] !== "youtube" || range.end > duration) continue;
+      if (!range.sources.includes("youtube")) continue;
+      // The diagnostic path follows the same checks as playback. Omit private
+      // mark times and IDs when a player's range has merged with a saved one.
+      if (range.sources.length !== 1) {
+        decisions?.push({ result: range.sources.includes("local") ? "saved_overlap" : "community_overlap" });
+        continue;
+      }
+      if (range.end > duration) {
+        decisions?.push({ listedStart: range.start, result: "past_recording_end" });
+        continue;
+      }
       const previousEnd = i ? ranges[i - 1].end : -Infinity;
       let first = range.start;
       let count = 0;
+      const gaps = decisions ? [] : null;
+      let stop = "no_more_starts";
       for (const t of starts) {
         if (t >= range.start) continue;
-        if (t <= previousEnd + JOIN_GAP || range.start - t > MAX_EARLY_START) break;
         const gap = first - t;
-        if (Math.abs(gap - 15) > 1 && Math.abs(gap - 30) > 1) break;
+        gaps?.push(Math.round(gap * 1000) / 1000);
+        if (t <= previousEnd + JOIN_GAP) { stop = "previous_break"; break; }
+        if (range.start - t > MAX_EARLY_START) { stop = "over_90_seconds"; break; }
+        if (Math.abs(gap - 15) > 1 && Math.abs(gap - 30) > 1) { stop = "irregular_gap"; break; }
         first = t;
         count++;
       }
@@ -60,12 +74,18 @@
         range.listedStart = range.start;
         range.start = first;
       }
+      decisions?.push({
+        listedStart: range.listedStart ?? range.start, end: range.end,
+        gapsBackwards: gaps, matchingStarts: count, stop,
+        result: range.listedStart != null ? "clustered" : count < 2 ? "too_few_matches" : "too_long",
+        earlierStart: range.listedStart != null ? range.start : null
+      });
     }
   }
 
   // Only merge known ranges before clustering. An inferred start must never
   // join two previously separate breaks or change a saved mark.
-  function buildSkipRanges(youtube, community, duration, startOnly = []) {
+  function buildSkipRanges(youtube, community, duration, startOnly = [], decisions) {
     const all = [];
     (youtube || []).forEach(s => {
       if (validSegment(s, duration)) all.push({ start: s.start, end: s.end, sources: ["youtube"], ids: ["yt-" + s.start + "-" + s.end] });
@@ -86,7 +106,7 @@
         merged.push({ start: s.start, end: s.end, sources: s.sources.slice(), ids: s.ids.slice() });
       }
     }
-    clusterStarts(merged, startOnly, duration);
+    clusterStarts(merged, startOnly, duration, decisions);
     if (duration) {
       merged.forEach((m) => { m.end = Math.min(m.end, duration); });
     }

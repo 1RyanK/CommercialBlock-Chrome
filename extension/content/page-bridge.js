@@ -79,25 +79,39 @@
   function parsePlacements(resp) {
     const placements = [];
     const startOnly = [];
-    const list = Array.isArray(resp?.adPlacements) ? resp.adPlacements.slice(0, 500) : [];
+    const raw = Array.isArray(resp?.adPlacements) ? resp.adPlacements : null;
+    const list = raw ? raw.slice(0, 500) : [];
+    // Count discarded entries without passing through the player response.
+    const counts = { total: raw ? raw.length : null, inspected: list.length };
+    const reject = reason => { counts[reason] = (counts[reason] || 0) + 1; };
     for (const p of list) {
       const r = p && p.adPlacementRenderer;
       const c = r && r.config && r.config.adPlacementConfig;
-      if (!c || c.kind !== "AD_PLACEMENT_KIND_MILLISECONDS" || !c.adTimeOffset) continue;
+      if (!c) { reject("missingConfig"); continue; }
+      if (c.kind !== "AD_PLACEMENT_KIND_MILLISECONDS") {
+        reject(c.kind === "AD_PLACEMENT_KIND_START" ? "preRoll" :
+          c.kind === "AD_PLACEMENT_KIND_END" ? "postRoll" : "otherKind");
+        continue;
+      }
+      if (!c.adTimeOffset) { reject("missingOffsets"); continue; }
       const s = milliseconds(c.adTimeOffset.offsetStartMilliseconds);
-      if (!Number.isFinite(s) || s < 0) continue;
+      if (!Number.isFinite(s) || s < 0) { reject("invalidStart"); continue; }
       const rawEnd = c.adTimeOffset.offsetEndMilliseconds;
       // Keep open starts separate. Malformed or reversed ranges aren't evidence.
       if (rawEnd == null || rawEnd === -1 || rawEnd === "-1") {
         if (s > 0) startOnly.push(s / 1000);
+        else reject("openAtZero");
         continue;
       }
       const e = milliseconds(rawEnd);
       if (Number.isFinite(e) && e - s >= 4000 && e - s <= 900000) {
         placements.push({ start: s / 1000, end: e / 1000 });
+      } else {
+        reject(!Number.isFinite(e) ? "invalidEnd" : e <= s ? "nonPositiveLength" :
+          e - s < 4000 ? "tooShort" : "tooLong");
       }
     }
-    return { placements, startOnly };
+    return { placements, startOnly, counts };
   }
 
   function currentTime(p, v) {
@@ -140,10 +154,10 @@
         });
       }
     } else {
-      const { placements, startOnly } = parsePlacements(resp);
+      const { placements, startOnly, counts } = parsePlacements(resp);
       const length = Number(details.lengthSeconds) || null;
       const isLive = details.isLive === true;
-      const key = [id, length, isLive, JSON.stringify(placements), startOnly.join(",")].join("|");
+      const key = [id, length, isLive, JSON.stringify(placements), startOnly.join(","), JSON.stringify(counts)].join("|");
       if (key !== lastVideoKey) {
         lastVideoKey = key;
         post({
@@ -153,7 +167,7 @@
           channelId: String(details.channelId || "").slice(0, 64),
           lengthSeconds: length,
           isLive,
-          placements, startOnly
+          placements, startOnly, counts
         });
       }
     }

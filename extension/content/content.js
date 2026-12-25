@@ -4,6 +4,7 @@
   "use strict";
 
   const S = globalThis.CBSegments;
+  const Diagnostics = globalThis.CBDiagnostics;
   const FROM_PAGE = "commercialblock-page";
   const FROM_CONTENT = "commercialblock-content";
 
@@ -12,6 +13,7 @@
   let myVotes = {};
   let localSegments = {};
   let lookup = 0;
+  let clusterLog = null;
 
   const state = {
     videoId: null,
@@ -65,6 +67,7 @@
 
   function resetRecording() {
     ++lookup;
+    clusterLog = null;
     restoreAd();
     Object.assign(state, {
       videoId: null, info: null, time: NaN, duration: null, paused: true,
@@ -94,6 +97,7 @@
         .filter(p => p && !S.checkMark(p.start, p.end, null))
         .map(p => ({ start: p.start, end: p.end })) : [],
       startOnly: Array.isArray(d.startOnly) ? d.startOnly.slice(0, 500).filter(t => Number.isFinite(t) && t > 0) : [],
+      counts: Diagnostics.readCounts(d.counts),
       fallback: d.fallback === true
     };
     log("player breaks", state.info.placements.length, "fallback", state.info.fallback);
@@ -146,16 +150,48 @@
 
   function rebuild() {
     const dur = duration();
-    const yt = settings.useYouTube && state.info ? state.info.placements : [];
     const saved = state.videoId ? localSegments[state.videoId] : null;
     state.local = (Array.isArray(saved) ? saved : [])
       .filter(s => !s.duration || !dur || Math.abs(s.duration - dur) <= 5)
       .map(s => ({ id: "local-" + s.start + "-" + s.end, start: s.start, end: s.end, local: true }));
     state.communityPicked = settings.useCommunity ? S.pickCommunity(state.community, dur) : [];
-    const starts = settings.clusterStarts === true && settings.useYouTube && state.info && !state.info.isLive
-      ? state.info.startOnly : [];
-    state.ranges = S.buildSkipRanges(yt, [...state.communityPicked, ...state.local], dur, starts);
+    state.ranges = resolveRanges();
     render();
+    if (clusterLog) recordClusters(clusterLog);
+  }
+
+  function resolveRanges(decisions) {
+    const yt = settings.useYouTube && state.info ? state.info.placements : [];
+    const cluster = settings.clusterStarts === true && settings.useYouTube && state.info && !state.info.isLive;
+    return S.buildSkipRanges(yt, [...state.communityPicked, ...state.local], duration(),
+      cluster ? state.info.startOnly : [], cluster ? decisions : undefined);
+  }
+
+  function canDiagnose() {
+    return settings.enabled && state.info && !state.info.isLive && matchesRecording(state.videoId);
+  }
+
+  function recordClusters(session) {
+    if (!canDiagnose()) return;
+    const decisions = [];
+    // Run the same pure logic with explanations, without changing playback.
+    resolveRanges(decisions);
+    const { placements, startOnly, counts, fallback } = state.info;
+    const dur = duration();
+    const markers = document.querySelectorAll(".ytu-ss-timeline > .cb-markers > .cb-cluster");
+    session.record({
+      dvrBreaks: settings.useYouTube === true,
+      clustering: settings.clusterStarts === true,
+      markersOn: settings.showMarkers === true,
+      fallback, duration: dur, counts,
+      timed: placements, startOnly,
+      uniqueStarts: new Set(startOnly.filter(t => t < dur)).size,
+      decisions,
+      clusters: state.ranges.filter(r => r.listedStart != null).length,
+      timelineElements: document.querySelectorAll(".ytu-ss-timeline").length,
+      purpleMarkers: markers.length,
+      purpleWithSize: [...markers].filter(m => m.offsetWidth && m.offsetHeight).length
+    }, state.time);
   }
 
   function bumpStats(delta) {
@@ -186,12 +222,14 @@
       state.pendingCheck = null;
       if (Number.isFinite(state.time) && state.time < pc.target - 3 && state.time >= pc.range.start - 1) {
         const n = (state.failures[pc.range.key] = (state.failures[pc.range.key] || 0) + 1);
+        clusterLog?.event("seek_did_not_take", state.time);
         log("skip didn't take (attempt " + n + ")");
         if (n >= 2) {
           ignoreRange(pc.range);
           showNotice({ failed: true });
         }
       } else if (state.time >= pc.target - 3) {
+        clusterLog?.event("past_skip_target", state.time);
         bumpStats({ skips: 1, secondsSaved: Math.max(0, pc.saved) });
       }
     }
@@ -207,6 +245,7 @@
           log("break ends past the recorded part; not skipping yet");
         } else {
           const saved = target - state.time;
+          clusterLog?.event(r.listedStart != null && state.time < r.listedStart ? "cluster_skip" : "regular_skip", state.time);
           toPage({ type: "seek", time: target });
           state.lastSkipAt = now;
           state.pendingCheck = { at: now, target, range: r, saved };
@@ -607,6 +646,7 @@
       parts.push(el("span", "cb-notice-text", "Skipped commercial (" + S.formatTime(opts.saved) + ") · " + src));
       const undo = el("button", "cb-btn cb-small", "Undo");
       undo.addEventListener("click", () => {
+        clusterLog?.event("undo", state.time);
         ignoreRange(r);
         toPage({ type: "seek", time: Math.max(0, opts.from - 0.5) });
         hideNotice();
@@ -744,6 +784,8 @@
     if (sender.id !== chrome.runtime.id) return;
     if (msg?.type === "status") {
       sendResponse({
+        logSize: clusterLog?.length || 0,
+        logSummary: clusterLog?.summary || "",
         videoId: state.videoId,
         title: state.info?.title || "",
         youtubeList: state.info?.placements || [],
@@ -756,6 +798,18 @@
         fallback: !!state.info?.fallback,
         isLive: !!state.info?.isLive,
         allowSeeking: state.allowSeeking
+      });
+    } else if (msg?.type === "clearClusterLog") {
+      clusterLog = null;
+      sendResponse({ cleared: true });
+    } else if (msg?.type === "startClusterLog" || msg?.type === "downloadClusterLog") {
+      if (!canDiagnose()) { sendResponse(null); return; }
+      if (msg.type === "startClusterLog") clusterLog = Diagnostics.start();
+      const session = clusterLog || Diagnostics.start();
+      recordClusters(session);
+      sendResponse(msg.type === "startClusterLog" ? { started: true } : {
+        version: chrome.runtime.getManifest().version_name,
+        ...session.report(state.time)
       });
     } else if (msg?.type === "refresh") {
       loadCommunity(true).then(() => sendResponse(true));

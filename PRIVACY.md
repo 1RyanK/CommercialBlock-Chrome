@@ -1,12 +1,18 @@
 # CommercialBlock for Chrome · Privacy and permissions
 
-Updated 2026-12-24 for the unofficial Chrome alpha. Adapted from [CommercialBlock’s privacy notice](https://github.com/Callofdutygamer1950/CommercialBlock/blob/2deffbb38fea60dbd6f6cf484ba84167ed38caa0/PRIVACY.md).
+Updated 2026-12-25 for the unofficial Chrome alpha. Adapted from [CommercialBlock’s privacy notice](https://github.com/Callofdutygamer1950/CommercialBlock/blob/2deffbb38fea60dbd6f6cf484ba84167ed38caa0/PRIVACY.md).
 
 ## Default behavior
 
 The extension reads the recording ID from the watch URL, player metadata, ad markers, playback time and visible player controls on `https://tv.youtube.com/*`. It uses these to draw markers, control playback and show the popup. The extension makes no community requests by default. YouTube TV still makes its own requests as you watch.
 
-Chrome’s local extension storage holds settings, estimated skip totals and breaks you choose to save. A saved break can include the recording ID, title, channel ID, duration, times and save date. JSON exports include titles and recording links. Treat those files as private. Debug logging is off by default.
+Chrome’s local extension storage holds settings, estimated skip totals and breaks you choose to save. A saved break can include the recording ID, title, channel ID, duration, times and save date. The **Export JSON** button for saved breaks includes titles and recording links. Treat those files as private. Console logging is off by default.
+
+## Cluster diagnostics
+
+**Download log** generates a local JSON report for the current recording. The report contains the extension version, relevant switches, recording duration, playback positions, ad timings, rejection counts, clustering decisions and timeline marker counts. It excludes titles, recording and channel IDs, links, account details, saved-mark records and raw player responses. Timing patterns may still reveal what you watched.
+
+**Start log** optionally keeps the last 12 distinct snapshots and 24 skip or Undo events in memory in that tab. **Clear log**, reloading, pausing the extension or changing recordings ends the session and discards its history. Downloaded files stay on your device until you delete them. The extension never uploads this report, including when community access is enabled.
 
 ## Permissions and boundaries
 

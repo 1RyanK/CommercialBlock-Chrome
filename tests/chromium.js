@@ -30,10 +30,11 @@ async function run() {
     assert.ok(id, "MV3 service worker registered");
     const page = await context.newPage();
     await page.goto(url);
-    const status = () => worker.evaluate(async () => {
+    const message = type => worker.evaluate(async type => {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      return chrome.tabs.sendMessage(tab.id, { type: "status" });
-    });
+      return chrome.tabs.sendMessage(tab.id, { type });
+    }, type);
+    const status = () => message("status");
     const play = fields => page.evaluate(fields => Object.assign(window.fake, fields), fields);
     const count = () => page.evaluate(() => fake.seeks.length);
     await page.locator(".cb-marker.cb-youtube").waitFor();
@@ -41,6 +42,12 @@ async function run() {
     assert.equal(info.title, "Sample recording");
     assert.equal(info.youtubeList.length, 1);
     assert.equal(info.communityStatus, "off");
+    assert.equal(info.logSize, 0);
+    const snapshot = await message("downloadClusterLog");
+    assert.equal(snapshot.changes.length, 1);
+    assert.equal(snapshot.changes[0].counts.preRoll, 1);
+    assert.equal(snapshot.changes[0].clustering, false);
+    assert.equal((await status()).logSize, 0, "a snapshot does not start logging");
     assert.equal(await page.evaluate(() => typeof globalThis.CBSegments), "undefined", "isolated scripts stay out of MAIN");
     console.log("PASS manifest, isolated content script, page bridge, worker and messaging");
 
@@ -93,9 +100,12 @@ async function run() {
     await page.waitForFunction(() => fake.adClicks === 1);
     console.log("PASS local marking, saved skip, automatic notice dismissal and player Skip ad control");
 
+    await message("startClusterLog");
+    assert.equal((await status()).logSize, 1);
     await page.evaluate(next => history.pushState(null, "", next), secondUrl);
     await page.locator(".cb-marker").first().waitFor({ state: "detached" });
     assert.equal((await status()).videoId, null);
+    assert.equal((await status()).logSize, 0, "changing recordings clears the log");
     await play({ id: "dvrTest5678", t: 142, blocked: true, seeks: [] });
     await page.getByText("didn't allow skipping", { exact: false }).waitFor();
     await page.waitForTimeout(800);
@@ -159,14 +169,29 @@ async function run() {
     await page.bringToFront();
     await popup.locator("#cluster-list").filter({ hasText: "20:00–21:30 (listed at 21:00)" }).waitFor();
     assert.deepEqual((await status()).clusters, [{ start: 1200, listedStart: 1260, end: 1290 }]);
+    // Keep the DVR tab active while using the popup as a separate test page.
+    await popup.locator("summary").evaluate(el => el.click());
+    const clickLog = async id => {
+      await page.bringToFront();
+      await popup.locator("#log-" + id + ":enabled").waitFor();
+      await popup.locator("#log-" + id).evaluate(el => el.click());
+    };
+    await clickLog("start");
+    await popup.locator("#log-clear").waitFor();
+    assert.equal((await status()).logSize, 1);
     await popup.locator("#useYouTube").uncheck();
     await cluster.waitFor({ state: "detached" });
     await popup.locator("#clusterStarts:disabled").waitFor();
     await popup.locator("#useYouTube").check();
     await cluster.waitFor();
     // The timed portion stays identical when open starts disappear or arrive late.
-    await play({ extraOffsets: [timed] });
+    await play({ extraOffsets: [timed, { offsetStartMilliseconds: "private-field" },
+      { offsetStartMilliseconds: "1150000", offsetEndMilliseconds: "1100000" }] });
     await cluster.waitFor({ state: "detached" });
+    const missed = (await message("downloadClusterLog")).changes.at(-1);
+    assert.match(missed.summary, /no usable extra/);
+    assert.equal(missed.counts.invalidStart, 1);
+    assert.equal(missed.counts.nonPositiveLength, 1);
     await play({ extraOffsets: earlier });
     await cluster.waitFor();
     assert.equal(await count(), 0, "paused playback is left alone");
@@ -178,6 +203,19 @@ async function run() {
     await notice.getByText("Clustered ads", { exact: false }).waitFor();
     await notice.getByRole("button", { name: "Undo" }).click();
     await page.waitForFunction(() => fake.t === 1200.5);
+    const [diagnostics] = await Promise.all([popup.waitForEvent("download"), clickLog("download")]);
+    assert.equal(diagnostics.suggestedFilename(), "commercialblock-diagnostics.json");
+    const raw = require("node:fs").readFileSync(await diagnostics.path(), "utf8");
+    assert.doesNotMatch(raw, /dvrTest|Sample recording|sample-channel|private-field|https?:|savedAt|userId|videoId/i);
+    const report = JSON.parse(raw);
+    assert.ok(report.changes.some(c => c.purpleMarkers === 1 && c.decisions.some(d => d.result === "clustered")));
+    assert.ok(report.changes.some(c => c.counts.invalidStart === 1 && c.clusters === 0));
+    assert.ok(report.events.some(e => e.action === "cluster_skip"));
+    assert.equal(report.events.at(-1).action, "undo");
+    await clickLog("clear");
+    await popup.locator("#log-start").waitFor();
+    assert.equal((await status()).logSize, 0);
+    console.log("PASS private cluster log, rejected cues, marker counts, export, clear and navigation reset");
     await toggle.uncheck();
     await cluster.waitFor({ state: "detached" });
     await play({ t: 1261 });

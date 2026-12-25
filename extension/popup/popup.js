@@ -137,15 +137,34 @@ async function exportSaved() {
     }
   }
   const data = { app: "CommercialBlock", version: 1, exportedAt: new Date().toISOString(), breaks };
+  downloadJSON(data, "commercialblock-saved-breaks-" + new Date().toISOString().slice(0, 10) + ".json");
+  $("saved-msg").textContent = "Downloaded " + breaks.length + " break" + (breaks.length === 1 ? "" : "s") + ".";
+}
+
+function downloadJSON(data, filename) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "commercialblock-saved-breaks-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  $("saved-msg").textContent = "Downloaded " + breaks.length + " break" + (breaks.length === 1 ? "" : "s") + ".";
+}
+
+async function clusterLogAction(action) {
+  const result = $("log-result");
+  result.textContent = "";
+  const report = await sendToTab(action);
+  if (!report) {
+    result.textContent = "Open a DVR recording and refresh the YouTube TV tab.";
+    return;
+  }
+  if (action === "downloadClusterLog" && report.changes?.length) {
+    downloadJSON(report, "commercialblock-diagnostics.json");
+    result.textContent = $("logging").hidden ? report.changes.at(-1).summary : "Downloaded the log.";
+  }
+  await loadCurrent();
 }
 
 async function uploadSaved() {
@@ -204,6 +223,15 @@ async function loadCurrent() {
   const enabled = $("enabled").checked;
   const st = enabled ? await sendToTab("status") : null;
   const ready = !!st?.videoId && !st.isLive;
+  const logging = ready && st.logSize > 0;
+  if (current.videoId !== (ready ? st.videoId : null)) $("log-result").textContent = "";
+  $("logging").hidden = !logging;
+  $("log-start").hidden = logging;
+  $("log-start").disabled = !ready;
+  $("log-download").disabled = !ready;
+  $("log-clear").hidden = !logging;
+  $("log-status").textContent = !ready ? "Play a DVR recording to collect a log." :
+    logging ? "Logging · " + st.logSummary : "";
   $("now-empty").hidden = ready;
   $("now-info").hidden = !ready;
   if (!ready) {
@@ -243,6 +271,9 @@ async function loadCurrent() {
 
 $("export").addEventListener("click", exportSaved);
 $("upload").addEventListener("click", uploadSaved);
+$("log-start").addEventListener("click", () => clusterLogAction("startClusterLog"));
+$("log-clear").addEventListener("click", () => clusterLogAction("clearClusterLog"));
+$("log-download").addEventListener("click", () => clusterLogAction("downloadClusterLog"));
 async function init() {
   await loadSettings();
   await Promise.all([loadCurrent(), loadStats()]);

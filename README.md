@@ -1,7 +1,7 @@
 # CommercialBlock for Chrome
 
 > [!WARNING]
-> **Experimental AI-generated port · 0.1.2-alpha**
+> **Experimental AI-generated port · 0.1.3-alpha**
 >
 > ChatGPT adapted this unofficial Chrome version from [CommercialBlock for Firefox](https://github.com/Callofdutygamer1950/CommercialBlock) by **Callofdutygamer1950**. It can miss ads or skip part of a show. Live YouTube TV playback and the production community service have not been tested. This port has had no independent security audit. Review the code before installing.
 
@@ -43,6 +43,15 @@ The top switch pauses the extension. The separate **Skip ad** setting clicks an 
 Clustering needs at least two distinct starts without end times immediately before a fully timed player break. Each gap must be within one second of 15 or 30 seconds. It can move the start up to 90 seconds earlier and keeps the listed end. It leaves saved and community ranges alone.
 
 **No extra ad starts reported** means the player supplied no usable start-only timestamps. **No matching clusters** means the extra timestamps did not qualify. In either case the normal skip rules still apply. Clustering runs locally without reading video frames or requesting extra permissions.
+
+## Diagnose missing purple markers
+
+1. Play a completed DVR recording. In the popup, check **DVR breaks listed by YouTube TV**, **Cluster ad starts** and **Display and diagnostics → Breaks on the progress bar**.
+2. Under **Display and diagnostics**, select **Start log**. Close the popup and play through a break that the extension misses or skips only partly.
+3. Before switching recordings, reopen the popup and select **Download log**. The file is named `commercialblock-diagnostics.json`. You can also download a single snapshot without starting a session.
+4. Choose **Clear log** to stop and discard the session. Refreshing the tab, pausing the extension or changing recordings also clears it.
+
+Each snapshot summarizes the player’s timestamps and counts, the reason a cluster matched or failed, and whether the extension drew a marker. The log lists gaps in seconds going backward from the listed break. A gap that stopped the search may appear last. The recording’s title and ID are excluded. Review the log before sharing it. The separate **Export JSON** button for saved marks includes private recording links.
 
 ## Limits and troubleshooting
 
