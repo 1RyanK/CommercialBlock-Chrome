@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- CommercialBlock Chrome port, 2026-12-24. Local-first controls and explicit community opt-in. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CommercialBlock for Chrome</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../icons/icon-48.png" alt="" width="28" height="28">
+    <h1>CommercialBlock <span class="alpha">ALPHA</span></h1>
+    <label class="switch" title="Turn CommercialBlock on or off">
+      <input type="checkbox" id="enabled" aria-label="Enable CommercialBlock">
+      <span class="slider"></span>
+    </label>
+  </header>
+
+  <section id="now" class="card" aria-live="polite">
+    <div class="muted" id="now-empty">Open a recording on tv.youtube.com to see its commercial breaks.</div>
+    <div id="now-info" hidden>
+      <div class="title" id="now-title"></div>
+      <div class="counts">
+        <span><i class="dot yt"></i><b id="yt-count">0</b> YouTube TV</span>
+        <span><i class="dot cm"></i><b id="local-count">0</b> saved</span>
+        <span><i class="dot cm"></i><b id="cm-count">0</b> community</span>
+      </div>
+      <div class="small" id="yt-list"></div>
+      <div class="small" id="cluster-list"></div>
+      <div class="muted small" id="now-note"></div>
+      <div class="muted small">Press <kbd>;</kbd> at the start and end of a missing break to review it.</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Skip automatically</h2>
+    <label class="opt"><input type="checkbox" id="useYouTube"> DVR breaks listed by YouTube TV</label>
+    <label class="opt"><input type="checkbox" id="clusterStarts" aria-describedby="cluster-info"> Cluster ad starts (experimental)</label>
+    <div id="cluster-info" class="muted small"></div>
+    <label class="opt"><input type="checkbox" id="autoClickSkipAd"> Press the player’s “Skip ad” button</label>
+    <label class="opt"><input type="checkbox" id="skipOnDemandAds"> On-demand ad clips (experimental)</label>
+    <label class="opt"><input type="checkbox" id="useCommunity" aria-describedby="community-info"> Use community breaks and enable sharing</label>
+    <div id="community-info" class="muted small">Sends a short recording hash to the original project’s Supabase server. Sharing sends recording details. Sharing and voting include a random ID.</div>
+    <div id="server" class="small" role="status"></div>
+    <details>
+      <summary>Display and diagnostics<span id="logging" hidden> · Logging</span></summary>
+      <label class="opt"><input type="checkbox" id="showNotice"> Skip notices with Undo</label>
+      <label class="opt"><input type="checkbox" id="showMarkers"> Breaks on the progress bar</label>
+      <label class="opt"><input type="checkbox" id="debug"> Log diagnostics to the browser console</label>
+      <div class="log-panel">
+        <h2>Cluster diagnostics</h2>
+        <div class="small" id="log-status" role="status"></div>
+        <div class="row-actions">
+          <button type="button" id="log-start" disabled>Start log</button>
+          <button type="button" id="log-download" disabled>Download log</button>
+          <button type="button" id="log-clear" hidden>Clear log</button>
+        </div>
+        <div class="muted small">Download a snapshot now or start logging before a break. The log stays in this tab until you clear it, reload or change recordings. Includes timing data without titles or IDs.</div>
+        <div id="log-result" class="small" role="status"></div>
+      </div>
+    </details>
+  </section>
+
+  <section class="card" id="saved" hidden>
+    <h2>Saved on this device</h2>
+    <ul id="saved-list"></ul>
+    <div class="row-actions">
+      <button type="button" id="export">Export JSON</button>
+      <button type="button" id="upload" hidden>Share all with community</button>
+    </div>
+    <div class="muted small" id="saved-msg" role="status"></div>
+  </section>
+
+  <section class="card stats">
+    <div><b id="st-skips">0</b><span>skips</span></div>
+    <div><b id="st-saved">0:00</b><span>est. time saved</span></div>
+    <div><b id="st-subs">0</b><span>shared</span></div>
+  </section>
+
+  <footer class="muted small">Unofficial AI-generated port · 0.1.3-alpha</footer>
+  <script src="../settings.js"></script>
+  <script src="../content/segments.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

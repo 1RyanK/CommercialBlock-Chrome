@@ -1,0 +1,25 @@
+name: Extension tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check manifest, worker and playback logic
+        run: node --test tests/*.test.js
+      - name: Install test-only browser
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.66.1
+          ./node_modules/.bin/playwright install --with-deps --no-shell chromium
+      - name: Exercise the unpacked extension on a simulated recording
+        run: node tests/chromium.js
